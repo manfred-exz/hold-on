@@ -1,0 +1,24 @@
+# Build results
+bin/
+obj/
+
+# IDE / Editor
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# OS / Misc
+Thumbs.db
+desktop.ini
+.DS_Store
+*.log
+*.zip
+
+# Local dev / preview artifacts
+ai_changelog.md
+design-preview/
+
