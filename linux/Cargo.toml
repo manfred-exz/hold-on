@@ -1,0 +1,35 @@
+[package]
+name = "holdon"
+version = "1.1.0"
+edition = "2024"
+description = "Take back control of your Play/Pause media key on Linux"
+license = "MIT"
+
+[[bin]]
+name = "holdon"
+path = "src/main.rs"
+
+[dependencies]
+base64 = "0.22"
+clap = { version = "4.5", features = ["derive"] }
+cosmic-text = "0.12"
+dirs = "6.0"
+evdev = "0.12"
+futures-util = "0.3"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
+ksni = { version = "0.3", default-features = false, features = ["tokio"] }
+libc = "0.2"
+percent-encoding = "2.3"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+softbuffer = "0.4"
+tiny-skia = "0.11"
+tokio = { version = "1.43", features = ["rt-multi-thread", "macros", "signal", "sync", "time", "fs"] }
+ureq = { version = "2.12", default-features = false, features = ["tls"] }
+winit = "0.30"
+zbus = { version = "5.5", default-features = false, features = ["tokio"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

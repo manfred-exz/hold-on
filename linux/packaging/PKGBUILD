@@ -1,0 +1,29 @@
+# Maintainer: HoldOn Contributors
+pkgname=holdon
+pkgver=1.1.0
+pkgrel=1
+pkgdesc="Predictable Play/Pause controller and floating Media Picker for Linux (MPRIS2)"
+arch=('x86_64' 'aarch64')
+url="https://github.com/manfred-exz/hold-on"
+license=('MIT')
+depends=('glibc' 'gcc-libs')
+makedepends=('cargo')
+optdepends=(
+    'libappindicator-gtk3: system tray support on some desktops'
+)
+source=()
+sha256sums=()
+
+build() {
+    cd "$startdir/.."
+    cargo build --release --locked
+}
+
+package() {
+    cd "$startdir/.."
+    install -Dm755 "target/release/holdon" "$pkgdir/usr/bin/holdon"
+    install -Dm644 "packaging/holdon.desktop" "$pkgdir/usr/share/applications/holdon.desktop"
+    install -Dm644 "assets/holdon.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/holdon.svg"
+    install -Dm644 "packaging/72-holdon-input.rules" "$pkgdir/usr/lib/udev/rules.d/72-holdon-input.rules"
+    install -Dm644 "../LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

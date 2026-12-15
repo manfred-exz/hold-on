@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=HoldOn
+Comment=Predictable Play/Pause controller and floating Media Picker for Linux
+Comment[zh_CN]=可控的 Play/Pause 媒体键控制器与悬浮媒体选择器
+Exec=holdon
+Icon=holdon
+Terminal=false
+Categories=AudioVideo;Utility;
+Keywords=media;music;audio;play;pause;mpris;
+StartupNotify=false

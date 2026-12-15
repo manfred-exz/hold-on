@@ -1,0 +1,7 @@
+# HoldOn: grant active local desktop user access to media-key evdev devices
+# (applied immediately via systemd-logind uaccess; no logout or reboot required)
+SUBSYSTEM=="input", KERNEL=="event*", ENV{ID_INPUT_KEY}=="1", TAG+="uaccess"
+SUBSYSTEM=="input", KERNEL=="event*", ENV{ID_INPUT_KEYBOARD}=="1", TAG+="uaccess"
+SUBSYSTEM=="input", KERNEL=="event*", ATTRS{name}=="keyd virtual keyboard", TAG+="uaccess"
+# Optional exclusive grab mode (holdon --evdev-grab)
+KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess"
