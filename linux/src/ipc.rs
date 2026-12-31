@@ -23,6 +23,10 @@ impl HoldOnService {
         self.controller.handle_short_tap(Instant::now()).await;
     }
 
+    async fn open_settings(&self) {
+        self.controller.open_settings();
+    }
+
     async fn open_picker(&self) {
         self.controller.open_picker().await;
     }

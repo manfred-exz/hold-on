@@ -3,7 +3,7 @@ use image::imageops::FilterType;
 use percent_encoding::percent_decode_str;
 use std::collections::HashMap;
 use std::io::Read;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, RwLock};
 use std::time::Duration;
 use zbus::Connection;
 use zbus::zvariant::{OwnedValue, Value};
@@ -116,6 +116,7 @@ impl PlayerControls {
 #[derive(Clone)]
 pub struct MprisClient {
     conn: Connection,
+    blacklist: Arc<RwLock<Vec<String>>>,
     thumb_cache: Arc<Mutex<HashMap<String, Option<Arc<Thumbnail>>>>>,
 }
 
@@ -175,6 +176,7 @@ impl MprisClient {
     pub fn new(conn: Connection) -> Self {
         Self {
             conn,
+            blacklist: Default::default(),
             thumb_cache: Arc::new(Mutex::new(HashMap::new())),
         }
     }
@@ -183,8 +185,22 @@ impl MprisClient {
         &self.conn
     }
 
-    /// Lists all active MPRIS2 sessions (excluding proxy daemons like playerctld).
+    pub fn set_blacklist(&self, rules: &[String]) {
+        *self.blacklist.write().unwrap() = rules.to_vec();
+    }
+
+    pub fn allowed(&self, name: &str) -> bool {
+        !self.blacklist.read().unwrap().iter().any(|rule| same_source(rule, name))
+    }
+
     pub async fn list_sessions(&self) -> zbus::Result<Vec<SessionId>> {
+        let mut sessions = self.all_sessions().await?;
+        sessions.retain(|s| self.allowed(&s.bus_name));
+        Ok(sessions)
+    }
+
+    /// Includes excluded players for the settings panel.
+    pub async fn all_sessions(&self) -> zbus::Result<Vec<SessionId>> {
         let dbus = zbus::fdo::DBusProxy::new(&self.conn).await?;
         let names = dbus.list_names().await?;
         let mut sessions = Vec::new();
@@ -209,6 +225,7 @@ impl MprisClient {
     }
 
     pub async fn contains(&self, target: &SessionId) -> bool {
+        if !self.allowed(&target.bus_name) { return false; }
         let Ok(dbus) = zbus::fdo::DBusProxy::new(&self.conn).await else {
             return false;
         };
@@ -344,7 +361,7 @@ impl MprisClient {
         else {
             return false;
         };
-        proxy.call_method(method, &()).await.is_ok()
+        self.allowed(bus_name) && proxy.call_method(method, &()).await.is_ok()
     }
 
     pub async fn get_short_label(&self, bus_name: &str, is_english: bool) -> String {
@@ -615,6 +632,27 @@ fn extract_accent_color(thumb: Option<&Thumbnail>, app_name: &str) -> Rgba {
     FALLBACK_PALETTE[(hash & 0x7FFF_FFFF) as usize % FALLBACK_PALETTE.len()]
 }
 
+/// Keep dotted application IDs, dropping only per-process instance components.
+pub fn source_id(name: &str) -> String {
+    let lower = name.trim().to_ascii_lowercase();
+    let suffix = lower.strip_prefix("org.mpris.mediaplayer2.").unwrap_or(&lower);
+    let mut parts = suffix.split('.');
+    let mut id = parts.next().unwrap_or_default().to_owned();
+    for part in parts {
+        if part.starts_with("instance") || part.strip_prefix("pid").unwrap_or(part).parse::<u64>().is_ok() {
+            break;
+        }
+        id.push('.');
+        id.push_str(part);
+    }
+    id
+}
+
+pub fn same_source(a: &str, b: &str) -> bool {
+    let id = source_id(a);
+    !id.is_empty() && id == source_id(b)
+}
+
 pub fn format_app_name(bus_name: &str, identity: Option<&str>, is_english: bool) -> String {
     let raw_suffix = bus_name.strip_prefix(MPRIS_PREFIX).unwrap_or(bus_name);
     let candidate = identity.unwrap_or(raw_suffix);
@@ -754,4 +792,19 @@ fn extract_metadata_artist(props: &HashMap<String, OwnedValue>) -> Option<String
 fn extract_metadata_art_url(props: &HashMap<String, OwnedValue>) -> Option<String> {
     let dict = extract_metadata_map(props)?;
     dict_get_str(dict, "mpris:artUrl")
+}
+
+#[cfg(test)]
+mod source_tests {
+    use super::*;
+
+    #[test]
+    fn matches_player_across_instances_only() {
+        assert!(same_source("NectarLink", "org.mpris.MediaPlayer2.nectarlink"));
+        assert!(same_source("chromium.instance12", "org.mpris.MediaPlayer2.chromium.instance456"));
+        assert!(same_source("vlc", "vlc.pid123"));
+        assert!(!same_source("nectarlink", "nectarlink_player"));
+        assert!(!same_source("com.github.neithern.g4music", "com.github.other"));
+        assert!(!same_source("", "vlc"));
+    }
 }

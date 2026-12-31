@@ -13,12 +13,16 @@ impl Strings {
     }
 
     #[inline]
-    fn t<'a>(self, zh: &'a str, en: &'a str) -> &'a str {
+    pub fn t<'a>(self, zh: &'a str, en: &'a str) -> &'a str {
         if self.en { en } else { zh }
     }
 
     pub fn picker_window_title(self) -> &'static str {
         self.t("HoldOn · 选择媒体", "HoldOn · Select Media")
+    }
+
+    pub fn settings(self) -> &'static str {
+        self.t("设置", "Settings")
     }
 
     // Tray Menu
@@ -111,8 +115,8 @@ impl Strings {
 
     pub fn evdev_status_no_permission(self) -> &'static str {
         self.t(
-            "evdev：无权限（点击下方一键配置）",
-            "evdev: No permission (click setup below)",
+            "evdev：无权限（点击配置）",
+            "evdev: No permission (click Setup)",
         )
     }
 

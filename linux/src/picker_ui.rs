@@ -211,6 +211,7 @@ pub struct PickerApp {
     runtime: tokio::runtime::Handle,
     text_engine: Option<TextEngine>,
     picker: Option<OpenPickerWindow>,
+    settings: Option<crate::settings::Settings>,
 }
 
 impl PickerApp {
@@ -224,6 +225,7 @@ impl PickerApp {
             runtime,
             text_engine: None,
             picker: None,
+            settings: None,
         };
         event_loop
             .run_app(&mut app)
@@ -330,6 +332,19 @@ impl ApplicationHandler<UiCommand> for PickerApp {
 
     fn user_event(&mut self, event_loop: &ActiveEventLoop, event: UiCommand) {
         match event {
+            UiCommand::OpenSettings => {
+                if let Some(panel) = &self.settings {
+                    panel.window.set_minimized(false);
+                    panel.window.focus_window();
+                } else {
+                    self.settings = crate::settings::Settings::new(event_loop);
+                }
+            }
+            UiCommand::RefreshSettings => {
+                if let Some(panel) = &self.settings {
+                    panel.window.request_redraw();
+                }
+            }
             UiCommand::OpenPicker {
                 request_id,
                 style,
@@ -415,6 +430,15 @@ impl ApplicationHandler<UiCommand> for PickerApp {
         window_id: WindowId,
         event: WindowEvent,
     ) {
+        if let Some(panel) = &mut self.settings {
+            if panel.window.id() == window_id {
+                let text = self.text_engine.get_or_insert_with(TextEngine::new);
+                if panel.handle(event, &self.controller, &self.runtime, text) {
+                    self.settings = None;
+                }
+                return;
+            }
+        }
         let is_our_window = self
             .picker
             .as_ref()

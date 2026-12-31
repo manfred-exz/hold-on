@@ -2,6 +2,7 @@ use crate::config::{self, AppLanguage, Config, PickerStyle};
 use crate::evdev_setup;
 use crate::mpris::{MPRIS_PATH, MPRIS_PLAYER_IFACE, MPRIS_PREFIX, MediaChoice, MprisClient, PlaybackStatus, SessionId};
 use crate::notify;
+use crate::mpris::{source_id, same_source};
 use crate::strings::Strings;
 use futures_util::StreamExt;
 use serde::Serialize;
@@ -25,6 +26,8 @@ pub enum EvdevStatus {
 
 #[derive(Debug, Clone)]
 pub enum UiCommand {
+    OpenSettings,
+    RefreshSettings,
     OpenPicker {
         request_id: u64,
         style: PickerStyle,
@@ -54,6 +57,7 @@ pub enum UiCommand {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct StatusSnapshot {
+    pub blacklist: Vec<String>,
     pub pinned_bus: Option<String>,
     pub pinned_label: Option<String>,
     pub last_played_label: Option<String>,
@@ -69,6 +73,7 @@ pub struct StatusSnapshot {
 
 #[derive(Debug, Clone)]
 pub struct TrayState {
+    pub sources: Vec<String>,
     pub locked: bool,
     pub selected_label: Option<String>,
     pub last_played_label: Option<String>,
@@ -120,7 +125,9 @@ impl Controller {
         } else {
             EvdevStatus::Disabled
         };
+        mpris.set_blacklist(&config.blacklist);
         let initial_tray = TrayState {
+            sources: Vec::new(),
             locked: false,
             selected_label: None,
             last_played_label: None,
@@ -162,6 +169,7 @@ impl Controller {
     }
 
     pub async fn initialize(&self) {
+        let _permit = self.toggle_gate.acquire().await;
         self.sync_tracked_sessions(false).await;
         if let Some(playing) = self.mpris.find_playing_session(None).await {
             self.remember_last_played(playing).await;
@@ -204,6 +212,7 @@ impl Controller {
                         let Ok(msg) = msg else { continue };
                         if let Ok((name, _old_owner, _new_owner)) = msg.body().deserialize::<(String, String, String)>() {
                             if name.starts_with(MPRIS_PREFIX) && name != "org.mpris.MediaPlayer2.playerctld" {
+                                let _permit = ctrl.toggle_gate.acquire().await;
                                 let enforce = {
                                     let st = ctrl.state.lock().await;
                                     st.config.single_playback
@@ -239,20 +248,19 @@ impl Controller {
     }
 
     async fn sync_tracked_sessions(&self, enforce_exclusive: bool) {
-        let Ok(sessions) = self.mpris.list_sessions().await else {
+        let Ok(sessions) = self.mpris.all_sessions().await else {
             return;
         };
 
-        let current_set: HashSet<SessionId> = sessions.iter().cloned().collect();
+        let current_set: HashSet<SessionId> = sessions.iter().filter(|s| self.mpris.allowed(&s.bus_name)).cloned().collect();
         let mut newly_added = Vec::new();
-        let mut tray_changed = false;
 
         {
             let mut st = self.state.lock().await;
             st.owner_to_session.clear();
             for s in &sessions {
                 st.owner_to_session.insert(s.owner.clone(), s.clone());
-                if !st.last_known_status.contains_key(s) {
+                if current_set.contains(s) && !st.last_known_status.contains_key(s) {
                     newly_added.push(s.clone());
                 }
             }
@@ -264,14 +272,12 @@ impl Controller {
                 if !current_set.contains(sel) {
                     st.selected = None;
                     st.selected_label = None;
-                    tray_changed = true;
                 }
             }
             if let Some(last) = &st.last_played {
                 if !current_set.contains(last) {
                     st.last_played = None;
                     st.last_played_label = None;
-                    tray_changed = true;
                 }
             }
         }
@@ -295,15 +301,13 @@ impl Controller {
         if let Some(active) = newly_playing {
             self.remember_last_played(active.clone()).await;
             self.pause_other_sessions(&active).await;
-            tray_changed = true;
         }
 
-        if tray_changed {
-            self.publish_tray_state().await;
-        }
+        self.publish_tray_state().await;
     }
 
     async fn handle_playback_status_changed(&self, owner: &str, current_status: PlaybackStatus) {
+        let _permit = self.toggle_gate.acquire().await;
         let session = {
             let st = self.state.lock().await;
             st.owner_to_session.get(owner).cloned()
@@ -321,6 +325,7 @@ impl Controller {
             }
         };
 
+        if !self.mpris.allowed(&session.bus_name) { return; }
         let should_enforce = {
             let mut st = self.state.lock().await;
             let prev = st.last_known_status.insert(session.clone(), current_status);
@@ -649,6 +654,10 @@ impl Controller {
         )
         .await;
 
+        let _permit = self.toggle_gate.acquire().await;
+        if self.state.lock().await.picker_request_id != request_id {
+            return;
+        }
         match fast_choices {
             Ok(Ok(choices)) => {
                 if let Some(sel) = &locked {
@@ -736,6 +745,7 @@ impl Controller {
     }
 
     pub async fn confirm_choice(&self, choice: MediaChoice) {
+        let _permit = self.toggle_gate.acquire().await;
         let (request_id, strings) = {
             let st = self.state.lock().await;
             (st.picker_request_id, Strings::for_lang(st.config.language))
@@ -762,7 +772,6 @@ impl Controller {
         self.publish_tray_state().await;
         let _ = self.ui_tx.send(UiCommand::ClosePicker);
 
-        let _permit = self.toggle_gate.acquire().await;
         self.toggle_target_inner(Some(choice.session), false, strings)
             .await;
     }
@@ -774,6 +783,41 @@ impl Controller {
             st.selected_label = None;
         }
         self.publish_tray_state().await;
+    }
+
+    pub fn open_settings(&self) {
+        let _ = self.ui_tx.send(UiCommand::OpenSettings);
+    }
+
+    pub fn settings_state(&self) -> TrayState {
+        self.tray_tx.borrow().clone()
+    }
+
+    pub async fn set_excluded(&self, source: String, excluded: bool) {
+        // Serialize rule changes with playback commands and incoming player signals.
+        let _permit = self.toggle_gate.acquire().await;
+        let saved = {
+            let mut st = self.state.lock().await;
+            let mut cfg = st.config.clone();
+            cfg.blacklist.retain(|rule| !same_source(rule, &source));
+            if excluded {
+                cfg.blacklist.push(source_id(&source));
+            }
+            if cfg.save().is_ok() {
+                self.mpris.set_blacklist(&cfg.blacklist);
+                st.config = cfg;
+                st.last_tap_target = None;
+                st.previous_tap_started = None;
+                st.picker_request_id = st.picker_request_id.wrapping_add(1);
+                true
+            } else { false }
+        };
+        if !saved {
+            notify::warn(self.mpris.connection(), self.strings().await.warn_save_settings_failed()).await;
+            return;
+        }
+        let _ = self.ui_tx.send(UiCommand::ClosePicker);
+        self.sync_tracked_sessions(false).await;
     }
 
     pub async fn set_picker_style(&self, style: PickerStyle) {
@@ -1016,6 +1060,7 @@ impl Controller {
             EvdevStatus::NoDevices => "no-devices".to_string(),
         };
         StatusSnapshot {
+            blacklist: st.config.blacklist.clone(),
             pinned_bus: st.selected.as_ref().map(|s| s.bus_name.clone()),
             pinned_label: st.selected_label.clone(),
             last_played_label: st.last_played_label.clone(),
@@ -1039,6 +1084,7 @@ impl Controller {
         let snapshot = {
             let st = self.state.lock().await;
             TrayState {
+                sources: st.owner_to_session.values().map(|s| source_id(&s.bus_name)).collect(),
                 locked: st.selected.is_some(),
                 selected_label: st.selected_label.clone(),
                 last_played_label: st.last_played_label.clone(),
@@ -1047,6 +1093,7 @@ impl Controller {
                 autostart: config::is_autostart_enabled(),
             }
         };
-        let _ = self.tray_tx.send(snapshot);
+        self.tray_tx.send_replace(snapshot);
+        let _ = self.ui_tx.send(UiCommand::RefreshSettings);
     }
 }

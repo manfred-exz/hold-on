@@ -9,6 +9,7 @@ mod picker_ui;
 mod render;
 mod strings;
 mod tray;
+mod settings;
 
 use clap::{Parser, Subcommand};
 use config::Config;
@@ -48,6 +49,8 @@ enum Command {
     Tap,
     /// Open the floating Media Picker HUD
     Picker,
+    /// Open the settings window
+    Settings,
     /// Immediately switch to and pin the next playable media source
     Next,
     /// Clear the pinned media target
@@ -108,6 +111,7 @@ fn run_cli_subcommand(cmd: Command) {
     let res = rt.block_on(async {
         match cmd {
             Command::Tap => ipc::call_daemon_no_arg("Tap").await,
+            Command::Settings => ipc::call_daemon_no_arg("OpenSettings").await,
             Command::Picker => ipc::call_daemon_no_arg("OpenPicker").await,
             Command::Next => ipc::call_daemon_next().await.map(|switched| {
                 if !switched {
@@ -258,7 +262,7 @@ fn print_setup_help() {
 
 2) evdev Long-Press mode (Restores 500ms hold on hardware Play/Pause key):
    Easiest way (NO logout or reboot required!):
-     - Click "Setup evdev Permissions..." in the HoldOn tray menu, OR run:
+     - Click "Setup evdev Permissions..." in HoldOn Settings, OR run:
          holdon setup-evdev
 
    This installs `/etc/udev/rules.d/72-holdon-input.rules` using systemd's `uaccess`
@@ -273,7 +277,7 @@ fn print_setup_help() {
      holdon reset-evdev
 
    Optional exclusive grab mode (swallows KEY_PLAYPAUSE without changing DE shortcuts):
-     Enable "Exclusive Key Grab (uinput)" in the tray menu or run:
+     Enable "Exclusive Key Grab (uinput)" in Settings or run:
        holdon --evdev-grab
 
 3) GNOME System Tray Icon:

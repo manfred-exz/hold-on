@@ -12,7 +12,7 @@ When you have Spotify, YouTube, and a video player open at the same time, your `
 
 ## Download & Install
 
-Grab the latest installers from [**GitHub Releases**](https://github.com/manfred-exz/hold-on/releases):
+Choose [Linux v1.2.1](https://github.com/manfred-exz/hold-on/releases/tag/v1.2.1) or [Windows v1.0.0](https://github.com/manfred-exz/hold-on/releases/tag/v1.0.0).
 
 ### Windows (10 / 11, x64)
 - Download `HoldOn-Setup-*-win-x64.exe` (installer) or `HoldOn-*-win-x64-portable.zip` (portable).
@@ -22,18 +22,18 @@ Grab the latest installers from [**GitHub Releases**](https://github.com/manfred
 
 Pick the format that fits your distribution (see [`linux/README.md`](linux/README.md) for the full Linux guide):
 
-- **Any Linux distro (universal single-file installer)**:
+- **Standalone installer for glibc-based distributions**:
   ```bash
-  chmod +x holdon-1.1.0-linux-x86_64.run
-  ./holdon-1.1.0-linux-x86_64.run --with-evdev --autostart
+  chmod +x holdon-1.2.1-linux-x86_64.run
+  ./holdon-1.2.1-linux-x86_64.run --with-evdev --autostart
   ```
-- **Fedora / RHEL / openSUSE (`.rpm`)**:
+- **Fedora / RHEL (`.rpm`)**:
   ```bash
-  sudo dnf install ./holdon-1.1.0-1.x86_64.rpm
+  sudo dnf install ./holdon-1.2.1-1.x86_64.rpm
   ```
 - **Ubuntu / Debian / Linux Mint / Pop!_OS (`.deb`)**:
   ```bash
-  sudo apt install ./holdon_1.1.0_amd64.deb
+  sudo apt install ./holdon_1.2.1_amd64.deb
   ```
 - **Arch Linux (`PKGBUILD`)**:
   ```bash
@@ -49,7 +49,7 @@ Pick the format that fits your distribution (see [`linux/README.md`](linux/READM
 | **Short tap `Play/Pause`** *(or `holdon tap` on Linux)* | Toggle your pinned session (or pause the active stream / resume the last one). |
 | **Tap again within 2 s** | **Continuous-Tap**: jump straight to the next playable media source and pin it—no popup needed. |
 | **Hold `Play/Pause` (~500 ms)** *(or `holdon picker` / middle-click tray on Linux)* | Open the floating **Media Picker**. Navigate with `↑` `↓` `←` `→` (`h`/`j`/`k`/`l`), mouse, or scroll wheel; press `Enter` or click to toggle & pin; `Esc` or click outside to dismiss. |
-| **Click the tray icon** | Play/Pause, switch source, open the picker, inspect/clear the pinned target, switch themes or language, configure `evdev` permissions, or toggle behavior. |
+| **Click the tray icon** | Play/Pause, switch source, open the picker, inspect/clear the pinned target, or open **Settings** on Linux. |
 
 ## Everyday Media Annoyances, Solved
 
@@ -60,15 +60,24 @@ Pick the format that fits your distribution (see [`linux/README.md`](linux/READM
 
 ## Tray Menu & Settings
 
-Click the adaptive vinyl tray icon—whose center turns warm gold when a session is pinned—to control playback and toggle any behavior on the fly. HoldOn supports **English / 简体中文** (follows system language by default) and autostart on login.
+On Linux v1.2.1, open **Tray → Settings → Ignored players** to exclude a player from all HoldOn controls. NectarLink phone media is ignored by default so phone and desktop playback stay independent.
+
+Open **Settings → General** to change the picker theme, language, startup and media key behavior. Changes take effect immediately. See the [Linux guide](linux/README.md#settings-and-ignored-players) for keyboard navigation and source matching.
 
 <p align="center">
-  <img src="docs/images/tray-menu.png" alt="HoldOn Tray Menu" width="360" />
+  <img src="docs/images/linux-general.png" alt="Linux General settings" width="400" />
+  <img src="docs/images/linux-ignored.png" alt="Ignored players with NectarLink phone media excluded" width="400" />
+</p>
+
+On Windows, use the tray menu below to change preferences.
+
+<p align="center">
+  <img src="docs/images/tray-menu.png" alt="HoldOn Windows tray menu" width="360" />
 </p>
 
 ## 5 Switchable HUD Themes
 
-Click **Theme** inside the picker (or **Tray → Theme**, or press `Tab` on Linux) to switch styles live: **Midnight Vinyl** *(default)*, **Swiss Mono**, **Cover Flow**, **Hi-Fi VFD**, and **Split Stage**.
+Click **Theme** inside the picker (or **Tray → Theme** on Windows, or **Settings → General** / `Tab` on Linux) to switch styles live: **Midnight Vinyl** *(default)*, **Swiss Mono**, **Cover Flow**, **Hi-Fi VFD**, and **Split Stage**.
 
 <p align="center">
   <img src="docs/images/themes-showcase.png" alt="HoldOn HUD Themes: Swiss Mono, Cover Flow, Hi-Fi VFD, Split Stage" width="760" />

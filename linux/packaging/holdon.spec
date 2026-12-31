@@ -1,5 +1,5 @@
 Name:           holdon
-Version:        %{?pkg_version}%{!?pkg_version:1.1.0}
+Version:        %{?pkg_version}%{!?pkg_version:1.2.1}
 Release:        1%{?dist}
 Summary:        Predictable Play/Pause controller and floating Media Picker for Linux
 

@@ -182,7 +182,11 @@ fi
 # ---------------------------------------------------------------------------
 # 5. SHA256 checksums
 # ---------------------------------------------------------------------------
-(cd "$DIST_DIR" && sha256sum holdon-* holdon_* 2>/dev/null > SHA256SUMS.txt || true)
+(
+    cd "$DIST_DIR"
+    shopt -s nullglob
+    sha256sum "holdon-$VERSION-"* "holdon_${VERSION}_"* > SHA256SUMS.txt
+)
 echo ""
 echo "==> All Linux packages generated in $DIST_DIR:"
 ls -lh "$DIST_DIR"

@@ -1,8 +1,7 @@
-use crate::config::{AppLanguage, PickerStyle};
-use crate::controller::{Controller, EvdevStatus, TrayState};
+use crate::controller::{Controller, TrayState};
 use crate::strings::{Strings, truncate_chars};
 use ksni::TrayMethods;
-use ksni::menu::{CheckmarkItem, MenuItem, RadioGroup, RadioItem, StandardItem, SubMenu};
+use ksni::menu::{CheckmarkItem, MenuItem, StandardItem};
 use std::path::PathBuf;
 use std::time::Instant;
 use tiny_skia::{Color, FillRule, Paint, PathBuilder, Pixmap, Rect, Stroke, Transform};
@@ -113,44 +112,6 @@ impl ksni::Tray for HoldOnTray {
             strings.target_default().to_string()
         };
 
-        let evdev_status_label = match self.state.evdev_status {
-            EvdevStatus::Active(n) => strings.evdev_status_active(n),
-            EvdevStatus::NoPermission => strings.evdev_status_no_permission().to_string(),
-            EvdevStatus::NoDevices => strings.evdev_status_no_devices().to_string(),
-            EvdevStatus::Disabled => strings.evdev_status_disabled().to_string(),
-        };
-
-        let selected_style_idx = PickerStyle::ALL
-            .iter()
-            .position(|&s| s == self.state.config.picker_style)
-            .unwrap_or(0);
-        let style_options: Vec<RadioItem> = PickerStyle::ALL
-            .iter()
-            .map(|&style| RadioItem {
-                label: strings.style_name(style).to_string(),
-                ..Default::default()
-            })
-            .collect();
-
-        let selected_lang_idx = AppLanguage::ALL
-            .iter()
-            .position(|&l| l == self.state.config.language)
-            .unwrap_or(0);
-        let lang_options = vec![
-            RadioItem {
-                label: strings.language_auto().to_string(),
-                ..Default::default()
-            },
-            RadioItem {
-                label: strings.language_english().to_string(),
-                ..Default::default()
-            },
-            RadioItem {
-                label: strings.language_chinese().to_string(),
-                ..Default::default()
-            },
-        ];
-
         let mut items: Vec<MenuItem<Self>> = Vec::new();
 
         items.push(
@@ -225,52 +186,6 @@ impl ksni::Tray for HoldOnTray {
         items.push(MenuItem::Separator);
 
         items.push(
-            SubMenu {
-                label: strings.theme_menu().to_string(),
-                submenu: vec![
-                    RadioGroup {
-                        selected: selected_style_idx,
-                        select: Box::new(|this: &mut Self, idx| {
-                            if let Some(&style) = PickerStyle::ALL.get(idx) {
-                                let ctrl = this.controller.clone();
-                                this.runtime.spawn(async move {
-                                    ctrl.set_picker_style(style).await;
-                                });
-                            }
-                        }),
-                        options: style_options,
-                    }
-                    .into(),
-                ],
-                ..Default::default()
-            }
-            .into(),
-        );
-
-        items.push(
-            SubMenu {
-                label: strings.language_menu().to_string(),
-                submenu: vec![
-                    RadioGroup {
-                        selected: selected_lang_idx,
-                        select: Box::new(|this: &mut Self, idx| {
-                            if let Some(&lang) = AppLanguage::ALL.get(idx) {
-                                let ctrl = this.controller.clone();
-                                this.runtime.spawn(async move {
-                                    ctrl.set_language(lang).await;
-                                });
-                            }
-                        }),
-                        options: lang_options,
-                    }
-                    .into(),
-                ],
-                ..Default::default()
-            }
-            .into(),
-        );
-
-        items.push(
             CheckmarkItem {
                 label: strings.single_playback().to_string(),
                 checked: self.state.config.single_playback,
@@ -285,106 +200,11 @@ impl ksni::Tray for HoldOnTray {
             .into(),
         );
 
-        items.push(
-            CheckmarkItem {
-                label: strings.double_tap_source().to_string(),
-                checked: self.state.config.double_tap_next_source,
-                activate: Box::new(|this: &mut Self| {
-                    let ctrl = this.controller.clone();
-                    this.runtime.spawn(async move {
-                        ctrl.toggle_double_tap_source().await;
-                    });
-                }),
-                ..Default::default()
-            }
-            .into(),
-        );
-
-        items.push(
-            CheckmarkItem {
-                label: strings.playing_first().to_string(),
-                checked: self.state.config.playing_first,
-                activate: Box::new(|this: &mut Self| {
-                    let ctrl = this.controller.clone();
-                    this.runtime.spawn(async move {
-                        ctrl.toggle_playing_first().await;
-                    });
-                }),
-                ..Default::default()
-            }
-            .into(),
-        );
-
-        items.push(
-            CheckmarkItem {
-                label: strings.evdev_listener().to_string(),
-                checked: self.state.config.evdev_enabled,
-                activate: Box::new(|this: &mut Self| {
-                    let ctrl = this.controller.clone();
-                    this.runtime.spawn(async move {
-                        ctrl.toggle_evdev().await;
-                    });
-                }),
-                ..Default::default()
-            }
-            .into(),
-        );
-
-        items.push(
-            CheckmarkItem {
-                label: strings.evdev_grab_mode().to_string(),
-                checked: self.state.config.evdev_grab,
-                enabled: self.state.config.evdev_enabled,
-                activate: Box::new(|this: &mut Self| {
-                    let ctrl = this.controller.clone();
-                    this.runtime.spawn(async move {
-                        ctrl.toggle_evdev_grab().await;
-                    });
-                }),
-                ..Default::default()
-            }
-            .into(),
-        );
-
-        items.push(
-            StandardItem {
-                label: evdev_status_label,
-                enabled: false,
-                ..Default::default()
-            }
-            .into(),
-        );
-
-        if matches!(self.state.evdev_status, EvdevStatus::NoPermission) {
-            items.push(
-                StandardItem {
-                    label: strings.setup_evdev_action().to_string(),
-                    activate: Box::new(|this: &mut Self| {
-                        let ctrl = this.controller.clone();
-                        this.runtime.spawn(async move {
-                            ctrl.setup_evdev_from_tray().await;
-                        });
-                    }),
-                    ..Default::default()
-                }
-                .into(),
-            );
-        }
-
-        items.push(
-            CheckmarkItem {
-                label: strings.start_on_login().to_string(),
-                checked: self.state.autostart,
-                activate: Box::new(|this: &mut Self| {
-                    let ctrl = this.controller.clone();
-                    this.runtime.spawn(async move {
-                        ctrl.toggle_autostart().await;
-                    });
-                }),
-                ..Default::default()
-            }
-            .into(),
-        );
+        items.push(StandardItem {
+            label: strings.settings().to_string(),
+            activate: Box::new(|this: &mut Self| this.controller.open_settings()),
+            ..Default::default()
+        }.into());
 
         items.push(MenuItem::Separator);
 

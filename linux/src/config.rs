@@ -85,6 +85,12 @@ fn system_locale_is_chinese() -> bool {
     false
 }
 
+pub const PHONE_SOURCE: &str = "nectarlink";
+
+fn default_blacklist() -> Vec<String> {
+    vec![PHONE_SOURCE.to_string()]
+}
+
 fn default_true() -> bool {
     true
 }
@@ -107,6 +113,8 @@ pub struct Config {
     pub evdev_grab: bool,
     #[serde(default = "default_true")]
     pub auto_manage_gnome_keys: bool,
+    #[serde(default = "default_blacklist")]
+    pub blacklist: Vec<String>,
 }
 
 impl Default for Config {
@@ -120,6 +128,7 @@ impl Default for Config {
             evdev_enabled: true,
             evdev_grab: false,
             auto_manage_gnome_keys: true,
+            blacklist: default_blacklist(),
         }
     }
 }
@@ -231,6 +240,16 @@ mod tests {
             assert_eq!(s, expected);
             assert_eq!(PickerStyle::parse_loose(s.id()), Some(s));
         }
+    }
+
+    #[test]
+    fn old_configs_ignore_phone_media_and_explicit_opt_in_survives_restart() {
+        let mut cfg: Config = serde_json::from_str(r#"{"single_playback":false}"#).unwrap();
+        assert_eq!(cfg.blacklist, ["nectarlink"]);
+        assert!(!cfg.single_playback);
+        cfg.blacklist.clear();
+        let restored: Config = serde_json::from_str(&serde_json::to_string(&cfg).unwrap()).unwrap();
+        assert!(restored.blacklist.is_empty());
     }
 
     #[test]
